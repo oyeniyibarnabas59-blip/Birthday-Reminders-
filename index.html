@@ -1,0 +1,108 @@
+Copy all of this into `index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Birthday Reminders</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8eef4;--card:#fff;--ink:#1c2250;--mute:#565d82;--line:#c5cede;--hot:#ffb521;--on:#1c2250;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12152e;--card:#1d2244;--ink:#eef0ff;--mute:#aab0d6;--line:#394070}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12152e;--card:#1d2244;--ink:#eef0ff;--mute:#aab0d6;--line:#394070}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1.25rem}
+h1{font-size:1.5rem;margin:0 0 1rem}
+h2{font-size:1.15rem;margin:1.75rem 0 .5rem}
+#next{background:var(--card);border-top:14px solid var(--hot);border-radius:4px 4px 18px 18px;padding:1.25rem;text-align:center}
+#next b{display:block;font-size:5.5rem;line-height:1}
+#next strong{display:block;font-size:1.4rem;overflow-wrap:anywhere}
+form{display:grid;gap:.6rem}
+label{display:grid;gap:.2rem;color:var(--mute);font-size:.9rem}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.6rem;width:100%}
+button{cursor:pointer;font-weight:700}
+.primary{background:var(--hot);color:var(--on);border-color:var(--hot)}
+ul{list-style:none;margin:0;padding:0}
+li{border-bottom:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}
+li.soon .when{background:var(--hot);color:var(--on);padding:0 .4rem;border-radius:4px}
+small{display:block;color:var(--mute)}
+.acts{display:flex;gap:1rem;margin-top:.35rem}
+.acts a,.acts button{color:var(--ink);background:none;border:0;padding:0;width:auto;font-size:.9rem;font-weight:400;text-decoration:underline}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Birthday Reminders</h1>
+<section id="next" aria-live="polite"></section>
+<h2>Add a person</h2>
+<form id="f">
+<label>Name<input id="n" required maxlength="60"></label>
+<label>Date of birth<input id="d" type="date" required></label>
+<label>Note (optional)<input id="t" maxlength="120" placeholder="Gift idea, phone number"></label>
+<button class="primary">Save person</button>
+<small id="msg" role="status">Saved in this browser on this device. If you don’t know the birth year, pick any year and ignore the age.</small>
+</form>
+<h2>Everyone</h2>
+<ul id="list"></ul>
+</main>
+<script>
+const KEY='birthdays',$=id=>document.getElementById(id);
+let people=[];
+try{people=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(people))}catch(e){$('msg').textContent='This browser is blocking storage, so entries will be lost when you close the page.'}}
+function info(p){
+  const [y,m,d]=p.date.split('-').map(Number),now=new Date();
+  const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  const on=yr=>Date.UTC(yr,m-1,Math.min(d,new Date(Date.UTC(yr,m,0)).getUTCDate()));
+  let yr=now.getFullYear();
+  if(on(yr)<today)yr++;
+  return {days:Math.round((on(yr)-today)/864e5),next:new Date(on(yr)),age:yr-y};
+}
+const when=n=>n===0?'Today':n===1?'Tomorrow':'In '+n+' days';
+const nice=x=>x.toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'});
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function calendarLink(p,i){
+  const f=x=>x.toISOString().slice(0,10).replace(/-/g,'');
+  const q=new URLSearchParams({action:'TEMPLATE',text:p.name+'’s birthday',details:p.note,dates:f(i.next)+'/'+f(new Date(+i.next+864e5)),recur:'RRULE:FREQ=YEARLY'});
+  const a=el('a','Add to Google Calendar');
+  a.href='https://calendar.google.com/calendar/render?'+q;a.target='_blank';a.rel='noopener';
+  return a;
+}
+function draw(){
+  const rows=people.map(p=>({p,i:info(p)})).sort((a,b)=>a.i.days-b.i.days);
+  const top=rows[0],box=$('next'),list=$('list');
+  if(top){
+    const names=rows.filter(r=>r.i.days===top.i.days).map(r=>r.p.name).join(' and ');
+    box.replaceChildren(el('b',top.i.next.getUTCDate()),el('span',top.i.next.toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'})),el('strong',names),el('span',when(top.i.days)));
+  }else box.replaceChildren(el('strong','No birthdays yet'),el('span','Add your first person below.'));
+  list.replaceChildren(...rows.map(({p,i})=>{
+    const li=el('li','',i.days<=7?'soon':''),acts=el('div','','acts'),del=el('button','Remove');
+    del.type='button';
+    del.onclick=()=>{
+      if(del.textContent==='Remove'){del.textContent='Tap again to remove';return}
+      people=people.filter(x=>x!==p);save();draw();
+    };
+    acts.append(calendarLink(p,i),del);
+    li.append(el('strong',p.name),el('small',nice(i.next)+(i.age>0?', turning '+i.age:'')),el('span',when(i.days),'when'));
+    if(p.note)li.append(el('small',p.note));
+    li.append(acts);
+    return li;
+  }));
+}
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('n').value.trim();
+  if(!name)return;
+  people.push({name,date:$('d').value,note:$('t').value.trim()});
+  save();e.target.reset();draw();
+};
+draw();
+document.addEventListener('visibilitychange',draw);
+</script>
+</body>
+</html>
+```
